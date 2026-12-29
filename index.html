@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Info Assistant</title>
+<style>
+  :root {
+    --bg: #eef3f2;
+    --panel: #ffffff;
+    --ink: #14302d;
+    --muted: #5b7370;
+    --line: #d3dedc;
+    --accent: #0f6e66;
+    --accent-ink: #ffffff;
+    --user: #dff0ed;
+    --warn-bg: #fff6e0;
+    --warn-ink: #6b4b00;
+    --err: #9b2c2c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1a19;
+      --panel: #162423;
+      --ink: #e3efed;
+      --muted: #94aaa7;
+      --line: #284240;
+      --accent: #3fb5a8;
+      --accent-ink: #08201d;
+      --user: #1d3b38;
+      --warn-bg: #2d2610;
+      --warn-ink: #f0d58a;
+      --err: #f19a9a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    display: flex;
+    justify-content: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 720px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 0 16px;
+  }
+  header { padding: 22px 0 14px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 1.35rem; font-weight: 650; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .empty { color: var(--muted); margin: auto 0; }
+  .empty p { margin: 0 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font: inherit; font-size: 0.9rem;
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 14px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--user); border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.bot.error { color: var(--err); }
+  .msg.bot.wait { color: var(--muted); }
+  .note {
+    margin-top: 8px; padding: 7px 10px; border-radius: 8px;
+    background: var(--warn-bg); color: var(--warn-ink);
+    font-size: 0.85rem; white-space: normal;
+  }
+
+  form {
+    display: flex; gap: 8px;
+    padding: 12px 0 calc(16px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+  }
+  input[type="text"] {
+    flex: 1; font: inherit; color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 14px;
+  }
+  input[type="text"]:focus, .chip:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  button.send {
+    font: inherit; font-weight: 600;
+    background: var(--accent); color: var(--accent-ink);
+    border: 0; border-radius: 10px; padding: 0 20px; cursor: pointer;
+  }
+  button.send:disabled { opacity: 0.5; cursor: default; }
+  .foot { text-align: center; color: var(--muted); font-size: 0.8rem; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Health Info Assistant</h1>
+    <p>General health information from a sample document. It does not diagnose.</p>
+  </header>
+
+  <div id="log" aria-live="polite">
+    <div class="empty" id="empty">
+      <p>Ask a question about sleep, diet, exercise, stress or diabetes.</p>
+      <div class="chips">
+        <button class="chip" type="button">How much sleep do adults need?</button>
+        <button class="chip" type="button">What are the symptoms of diabetes?</button>
+        <button class="chip" type="button">How much exercise should adults do?</button>
+      </div>
+    </div>
+  </div>
+
+  <form id="form">
+    <input type="text" id="q" placeholder="Type your question" autocomplete="off" aria-label="Your question" required>
+    <button class="send" id="send" type="submit">Ask</button>
+  </form>
+  <div class="foot">Not medical advice. Talk to a doctor about your own health.</div>
+</div>
+
+<script>
+  const log = document.getElementById("log");
+  const form = document.getElementById("form");
+  const input = document.getElementById("q");
+  const sendBtn = document.getElementById("send");
+
+  function addMsg(text, cls) {
+    const empty = document.getElementById("empty");
+    if (empty) empty.remove();
+    const div = document.createElement("div");
+    div.className = "msg " + cls;
+    div.textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  async function ask(question) {
+    addMsg(question, "user");
+    const bot = addMsg("Looking through the document...", "bot wait");
+    sendBtn.disabled = true;
+    try {
+      const res = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: question })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "The server returned an error (" + res.status + ").");
+      }
+      bot.className = "msg bot";
+      bot.textContent = data.answer || "No answer came back.";
+      if (data.disclaimer) {
+        const note = document.createElement("div");
+        note.className = "note";
+        note.textContent = data.disclaimer;
+        bot.appendChild(note);
+      }
+    } catch (err) {
+      bot.className = "msg bot error";
+      bot.textContent = "Could not get an answer. " + err.message + " Check that the server is running and try again.";
+    } finally {
+      sendBtn.disabled = false;
+      log.scrollTop = log.scrollHeight;
+      input.focus();
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q || sendBtn.disabled) return;
+    input.value = "";
+    ask(q);
+  });
+
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => ask(chip.textContent));
+  });
+</script>
+</body>
+</html>
