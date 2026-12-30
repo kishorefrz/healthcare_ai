@@ -6,8 +6,9 @@ def ask(question):
     prompt = (
         "You are a health information assistant. "
         "Answer ONLY from the context below. "
-        "If the answer is not in the context, say you don't know. "
-        "Do not diagnose. Advise the user to consult a doctor.\n\n"
+        "If the answer is not in the context, reply only: I don't know. "
+        "Do not diagnose. "
+        "If the question is about a symptom or treatment, add one short line advising the user to consult a doctor.\n\n"
         f"Context:\n{context}\n\nQuestion: {question}"
     )
     r = client.models.generate_content(
